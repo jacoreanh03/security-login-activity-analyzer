@@ -1,0 +1,4 @@
+transaction_id,account_id,amount,currency,created_at
+TX1001,A001,125.50,usd,2026-10-01T10:00:00Z
+TX1002,UNKNOWN,50.00,usd,2026-10-01T10:05:00Z
+TX1003,A001,-9.00,usd,2026-10-01T10:10:00Z
