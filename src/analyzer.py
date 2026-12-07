@@ -7,11 +7,11 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Iterable
 
-SIMPLE_PATTERN = re.compile(r"^(?P<timestamp>\\S+)\\s+(?P<ip>\\S+)\\s+(?P<status>SUCCESS|FAIL)$")
+SIMPLE_PATTERN = re.compile(r"^(?P<timestamp>\S+)\s+(?P<ip>\S+)\s+(?P<status>SUCCESS|FAIL)$")
 SSH_PATTERN = re.compile(
-    r"^(?P<timestamp>\\S+\\s+\\d+\\s+\\d{2}:\\d{2}:\\d{2})\\s+\\S+\\s+sshd\\[\\d+\\]:\\s+"
-    r"(?P<verb>Failed|Accepted)\\s+password\\s+for\\s+(?:(?P<invalid>invalid\\s+user)\\s+)?"
-    r"(?P<user>\\S+)\\s+from\\s+(?P<ip>\\S+)(?:\\s+.*)?$"
+    r"^(?P<timestamp>\S+\s+\d+\s+\d{2}:\d{2}:\d{2})\s+\S+\s+sshd\[\d+\]:\s+"
+    r"(?P<verb>Failed|Accepted)\s+password\s+for\s+(?:(?P<invalid>invalid\s+user)\s+)?"
+    r"(?P<user>\S+)\s+from\s+(?P<ip>\S+)(?:\s+.*)?$"
 )
 
 def parse_log_line(line: str) -> tuple[str, str] | None:
