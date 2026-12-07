@@ -1,6 +1,5 @@
-"""Analyze synthetic authentication logs and report repeated failed logins."""
+"""Analyze synthetic and SSH-style authentication logs."""
 from __future__ import annotations
-
 import csv
 import ipaddress
 import re
@@ -8,27 +7,34 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Iterable
 
-LOG_PATTERN = re.compile(
-    r"^(?P<timestamp>\S+)\s+(?P<ip>\S+)\s+(?P<status>SUCCESS|FAIL)$"
+SIMPLE_PATTERN = re.compile(r"^(?P<timestamp>\\S+)\\s+(?P<ip>\\S+)\\s+(?P<status>SUCCESS|FAIL)$")
+SSH_PATTERN = re.compile(
+    r"^(?P<timestamp>\\S+\\s+\\d+\\s+\\d{2}:\\d{2}:\\d{2})\\s+\\S+\\s+sshd\\[\\d+\\]:\\s+"
+    r"(?P<verb>Failed|Accepted)\\s+password\\s+for\\s+(?:(?P<invalid>invalid\\s+user)\\s+)?"
+    r"(?P<user>\\S+)\\s+from\\s+(?P<ip>\\S+)(?:\\s+.*)?$"
 )
 
-
 def parse_log_line(line: str) -> tuple[str, str] | None:
-    """Return (IPv4 address, status) for a valid record; otherwise None."""
-    match = LOG_PATTERN.fullmatch(line.strip())
-    if match is None:
-        return None
+    """Return (IPv4 address, SUCCESS/FAIL) for supported records; else None."""
+    line = line.strip()
+    match = SIMPLE_PATTERN.fullmatch(line)
+    if match:
+        raw_ip, status = match.group("ip"), match.group("status")
+    else:
+        match = SSH_PATTERN.fullmatch(line)
+        if match is None:
+            return None
+        raw_ip = match.group("ip")
+        status = "FAIL" if match.group("verb") == "Failed" else "SUCCESS"
     try:
-        address = ipaddress.ip_address(match.group("ip"))
+        address = ipaddress.ip_address(raw_ip)
     except ValueError:
         return None
     if address.version != 4:
         return None
-    return str(address), match.group("status")
-
+    return str(address), status
 
 def analyze_lines(lines: Iterable[str], threshold: int = 5) -> dict:
-    """Summarize login events and flag IPs with failures >= threshold."""
     if isinstance(threshold, bool) or not isinstance(threshold, int) or threshold < 1:
         raise ValueError("threshold must be a positive integer")
     counts: dict[str, dict[str, int]] = defaultdict(lambda: {"success": 0, "failed": 0})
@@ -54,9 +60,7 @@ def analyze_lines(lines: Iterable[str], threshold: int = 5) -> dict:
         "total_valid_events": total_success + total_failed,
     }
 
-
 def write_csv_report(flagged_ips: list[dict], output_path: str | Path) -> None:
-    """Write flagged IP addresses and failed-attempt counts to CSV."""
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as csv_file:
@@ -64,10 +68,20 @@ def write_csv_report(flagged_ips: list[dict], output_path: str | Path) -> None:
         writer.writeheader()
         writer.writerows(flagged_ips)
 
-
 def analyze_file(input_path: str | Path, output_path: str | Path, threshold: int = 5) -> dict:
-    """Analyze a UTF-8 log file and export its flagged-IP report."""
-    with Path(input_path).open(encoding="utf-8") as log_file:
-        result = analyze_lines(log_file, threshold=threshold)
+    """Analyze one log file or recursively scan .log files in a directory."""
+    source = Path(input_path)
+    if source.is_file():
+        files = [source]
+    elif source.is_dir():
+        files = sorted(source.rglob("*.log"))
+    else:
+        raise FileNotFoundError(source)
+    all_lines: list[str] = []
+    for file_path in files:
+        with file_path.open(encoding="utf-8", errors="replace") as log_file:
+            all_lines.extend(log_file.readlines())
+    result = analyze_lines(all_lines, threshold=threshold)
+    result["files_scanned"] = len(files)
     write_csv_report(result["flagged_ips"], output_path)
     return result
