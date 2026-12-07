@@ -1,0 +1,29 @@
+name: ETL Pipeline Tests
+
+on:
+  push:
+    paths:
+      - "projects/automated-etl-data-quality-pipeline/**"
+      - ".github/workflows/etl-pipeline-tests.yml"
+  pull_request:
+    paths:
+      - "projects/automated-etl-data-quality-pipeline/**"
+      - ".github/workflows/etl-pipeline-tests.yml"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    defaults:
+      run:
+        working-directory: projects/automated-etl-data-quality-pipeline
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
